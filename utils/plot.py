@@ -3,13 +3,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def make_qualitative_plots(benchmark, result, output_dir):
+def make_qualitative_plots(benchmark, result, output_dir, algorithm="WO"):
 
     required = ("history", "trajectory", "average_fitness", "convergence")
     missing = [key for key in required if key not in result]
     if missing:
         raise ValueError(
-            "WO result is missing history fields required for plotting: "
+            f"{algorithm} result is missing history fields required for plotting: "
             + ", ".join(missing)
         )
 
@@ -28,13 +28,13 @@ def make_qualitative_plots(benchmark, result, output_dir):
             trajectory[:, 0],
             np.zeros(trajectory.shape[0]),
         ))
-        y_label = "koordinatsız"
+        y_label = "(single dimension; y = 0)"
     else:
         points = history[:, :, :2].reshape(-1, 2)
         trajectory_points = trajectory[:, :2]
-        y_label = "Koordinat 2"
+        y_label = "Coordinate 2"
 
-    x_label = "Koordinat 1"
+    x_label = "Coordinate 1"
     iterations = np.repeat(np.arange(history.shape[0]), history.shape[1])
 
     figure, axis = plt.subplots()
@@ -45,9 +45,10 @@ def make_qualitative_plots(benchmark, result, output_dir):
         cmap="viridis",
         s=18,
     )
-    figure.colorbar(scatter, ax=axis, label="Iterasyon")
+    figure.colorbar(scatter, ax=axis, label="Iteration")
+    projection = " (projection onto the first two coordinates)" if dimension > 2 else ""
     axis.set(
-        title=f"Arama Geçmisi: {benchmark['name']}",
+        title=f"{algorithm} Search History: {benchmark['name']}{projection}",
         xlabel=x_label,
         ylabel=y_label,
     )
@@ -56,23 +57,23 @@ def make_qualitative_plots(benchmark, result, output_dir):
 
     figure, axis = plt.subplots()
     axis.plot(trajectory_points[:, 0], trajectory_points[:, 1], marker=".", markersize=3)
-    axis.scatter(trajectory_points[0, 0], trajectory_points[0, 1], label="başlangıç")
-    axis.scatter(trajectory_points[-1, 0], trajectory_points[-1, 1], label="son")
+    axis.scatter(trajectory_points[0, 0], trajectory_points[0, 1], label="Start")
+    axis.scatter(trajectory_points[-1, 0], trajectory_points[-1, 1], label="End")
     axis.set(
-        title=f"Popülasyondaki ilk mors bireyinin yörüngesi: {benchmark['name']}",
+        title=f"{algorithm} First Agent Trajectory: {benchmark['name']}{projection}",
         xlabel=x_label,
         ylabel=y_label,
     )
     axis.legend()
-    figure.savefig(output_dir / "first_walrus_trajectory.png", bbox_inches="tight")
+    figure.savefig(output_dir / "first_agent_trajectory.png", bbox_inches="tight")
     plt.close(figure)
 
     figure, axis = plt.subplots()
     axis.plot(result["average_fitness"])
     axis.set(
-        title=f"Uygunluk değeri: {benchmark['name']}",
-        xlabel="Iterasyon",
-        ylabel="En iyi uygunluk değeri",
+        title=f"{algorithm} Average Fitness: {benchmark['name']}",
+        xlabel="Iteration",
+        ylabel="Average Fitness",
     )
     figure.savefig(output_dir / "average_fitness.png", bbox_inches="tight")
     plt.close(figure)
@@ -80,9 +81,17 @@ def make_qualitative_plots(benchmark, result, output_dir):
     figure, axis = plt.subplots()
     axis.plot(result["convergence"])
     axis.set(
-        title=f"WO yakınsama: {benchmark['name']}",
-        xlabel="Iterasyon",
-        ylabel="En iyi uygunluk değeri",
+        title=f"{algorithm} Convergence: {benchmark['name']}",
+        xlabel="Iteration",
+        ylabel="Best Fitness Found",
     )
     figure.savefig(output_dir / "convergence.png", bbox_inches="tight")
     plt.close(figure)
+
+    (output_dir / "README.txt").write_text(
+        "history records the initial population and the accepted population at the end of each iteration; "
+        "it does not include rejected intermediate proposals.\n"
+        + ("Dimension > 2: positions are projected onto the first two coordinates.\n" if dimension > 2 else "")
+        + ("Dimension 1: the single coordinate is plotted with y = 0.\n" if dimension == 1 else ""),
+        encoding="utf-8",
+    )
