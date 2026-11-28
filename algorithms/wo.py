@@ -28,8 +28,15 @@ def WOSolver(
         raise ValueError("Each lower bound must be smaller than its upper bound")
 
     rng = np.random.default_rng(seed)
+    evaluations = 0
+
+    def evaluate(position):
+        nonlocal evaluations
+        evaluations += 1
+        return float(fn_obj(position))
+
     pos = rng.uniform(lb, ub, size=(num_walruses, dim))
-    values = np.array([fn_obj(walrus) for walrus in pos], dtype=float)
+    values = np.array([evaluate(walrus) for walrus in pos], dtype=float)
 
     # Keep the requested juvenile share and divide all remaining adults
     # between male and female roles, including odd adult counts.
@@ -52,6 +59,7 @@ def WOSolver(
         trajectory = [pos[0].copy()]
         average_fitness = [float(np.mean(values))]
         convergence = [best_value]
+        evaluation_history = [evaluations]
 
     for t in range(T):
         progress = t / T
@@ -125,7 +133,7 @@ def WOSolver(
             new_pos = 0.5 * (X1 + X2)
 
         pos = np.clip(new_pos, lb, ub)
-        values = np.array([fn_obj(walrus) for walrus in pos], dtype=float)
+        values = np.array([evaluate(walrus) for walrus in pos], dtype=float)
 
         current_best = np.argmin(values)
         if values[current_best] < best_value:
@@ -137,10 +145,12 @@ def WOSolver(
             trajectory.append(pos[0].copy())
             average_fitness.append(float(np.mean(values)))
             convergence.append(best_value)
+            evaluation_history.append(evaluations)
 
     result = {
         "best position": best_pos,
         "best value": best_value,
+        "evaluations": evaluations,
     }
     if return_history:
         result.update({
@@ -148,5 +158,6 @@ def WOSolver(
             "trajectory": np.asarray(trajectory),
             "average_fitness": np.asarray(average_fitness),
             "convergence": np.asarray(convergence),
+            "evaluation_history": np.asarray(evaluation_history),
         })
     return result

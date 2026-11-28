@@ -60,3 +60,18 @@ def _levy_flight(rng, size, exponent=1.5):
     v = rng.normal(0.0, 1.0, size=size)
 
     return u / np.maximum(np.abs(v), np.finfo(float).eps) ** (1.0 / exponent)
+
+
+def _levy_vector(rng, size, beta=1.5):
+    sigma = (
+        math.gamma(1.0 + beta)
+        * np.sin(np.pi * beta / 2.0)
+        / (
+            math.gamma((1.0 + beta) / 2.0)
+            * beta
+            * 2.0 ** ((beta - 1.0) / 2.0)
+        )
+    ) ** (1.0 / beta)
+    w = rng.random(size)
+    v = rng.random(size)
+    return 0.05 * w * sigma / np.maximum(np.abs(v), np.finfo(float).eps) ** (1.0 / beta)

@@ -5,6 +5,7 @@ from pathlib import Path
 from algorithms.aco import ACOSolver
 from algorithms.pos import POSSolver
 from algorithms.wo import WOSolver
+from algorithms.ho import HOSolver
 
 
 def run_algorithm(
@@ -15,7 +16,7 @@ def run_algorithm(
     seed,
     collect_history=False,
 ):
-    if algorithm not in {"WO", "POS", "ACO"}:
+    if algorithm not in {"WO", "POS", "ACO", "HO"}:
         raise ValueError(f"Unknown algorithm: {algorithm}")
 
     evaluations = 0
@@ -41,6 +42,13 @@ def run_algorithm(
             T=iterations,
             return_history=collect_history,
         )
+    elif algorithm == "HO":
+        result = HOSolver(
+            **parameters,
+            num_hippos=population,
+            iterations=iterations,
+            return_history=collect_history,
+        )
     elif algorithm == "POS":
         result = POSSolver(
             **parameters,
@@ -55,6 +63,13 @@ def run_algorithm(
             iterations=iterations,
         )
     elapsed = time.perf_counter() - start
+
+    reported_evaluations = result.get("evaluations", evaluations)
+    if reported_evaluations != evaluations:
+        raise RuntimeError(
+            f"{algorithm} reported {reported_evaluations} evaluations, "
+            f"but the objective was called {evaluations} times."
+        )
 
     return result, elapsed, evaluations
 
