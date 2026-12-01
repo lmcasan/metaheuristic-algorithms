@@ -31,10 +31,10 @@ def _save_convergence(benchmark, series, path):
         axis.fill_between(x, mean - sd, mean + sd, alpha=0.14)
 
     # Set grafik
-    axis.set(title=f"Mean convergence: {benchmark['name']}",
-             xlabel="Iteration", ylabel="Best objective value")
+    axis.set(title=f"Yakınsama çizgisi: {benchmark['name']}",
+             xlabel="İterasyon", ylabel="En iyi amaç fonksiyonu değeri")
     axis.grid(True, alpha=0.25)
-    axis.legend(title="Algorithm", frameon=False)
+    axis.legend(title="Algoritma", frameon=False)
     figure.tight_layout()
     figure.savefig(path, dpi=300, bbox_inches="tight")
     plt.close(figure)
@@ -53,28 +53,28 @@ def _write_apa_report(path, statistics, curve_paths, runs, population, iteration
             for row in benchmark
         )
         winner = min(benchmark, key=lambda row: row["mean"])
-        sd_text = (f"The lowest mean was observed for {winner['algorithm']} "
-                   f"(M = {winner['mean']:.6g}, SD = {winner['std_sample']:.6g}).")
+        sd_text = (f"En düşük ortalama {winner['algorithm']} algoritmasında gözlendi "
+                   f"(Ort. = {winner['mean']:.6g}, SS = {winner['std_sample']:.6g}).")
         variability = min(benchmark, key=lambda row: row["std_sample"])
-        interpretation = (sd_text + f" {variability['algorithm']} had the smallest "
-                          f"run-to-run standard deviation (SD = {variability['std_sample']:.6g}).")
+        interpretation = (sd_text + f" En düşük standart sapma {variability['algorithm']} "
+                          f"algoritmasında gözlendi (SS = {variability['std_sample']:.6g}).")
         sections.append(
             f'<section><h2>{escape(name)}</h2>'
-            f'<p class="table-number">Table {len(sections)+1}</p>'
-            f'<p class="table-title">Descriptive results for {escape(name)}</p>'
-            '<table><thead><tr><th>Algorithm</th><th>M</th><th>SD</th><th>Best</th><th>Worst</th></tr></thead>'
+            f'<p class="table-number">Tablo {len(sections)+1}</p>'
+            f'<p class="table-title">{escape(name)} için betimsel sonuçlar</p>'
+            '<table><thead><tr><th>Algoritma</th><th>Ort.</th><th>SS</th><th>En iyi</th><th>En kötü</th></tr></thead>'
             f'<tbody>{table_rows}</tbody></table>'
-            f'<p class="note"><em>Note.</em> Values summarize {runs} independent runs '
-            f'(population = {population}; maximum iterations = {iterations}). SD is the sample standard deviation.</p>'
-            f'<p>{escape(interpretation)} This comparison is descriptive and is not a statistical significance test.</p>'
-            f'<p class="figure-number">Figure {len(sections)+1}</p>'
-            f'<p class="figure-title">Mean convergence curves for {escape(name)}</p>'
-            f'<img src="{escape(curve_paths[name])}" alt="Mean convergence curves for {escape(name)}">'
-            f'<p class="note"><em>Note.</em> Curves show the mean best-so-far objective value across {runs} runs; '
-            'shaded bands represent ±1 sample standard deviation.</p></section>'
+            f'<p class="note"><em>Not.</em> Değerler {runs} bağımsız çalışmanın sonuçlarını özetlemektedir '
+            f'(popülasyon = {population}; en fazla iterasyon = {iterations}). SS, örneklem standart sapmasıdır.</p>'
+            f'<p>{escape(interpretation)} Bu karşılaştırma betimseldir; istatistiksel anlamlılık testi değildir.</p>'
+            f'<p class="figure-number">Şekil {len(sections)+1}</p>'
+            f'<p class="figure-title">{escape(name)} için yakınsama çizgisi</p>'
+            f'<img src="{escape(curve_paths[name])}" alt="{escape(name)} için yakınsama çizgisi">'
+            f'<p class="note"><em>Not.</em> Eğriler, {runs} çalışmanın her iterasyonundaki şimdiye kadarki en iyi '
+            'amaç fonksiyonu değerinin ortalamasını gösterir; gölgeli alanlar ±1 örneklem standart sapmasını gösterir.</p></section>'
         )
-    document = '''<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Benchmark results</title><style>
+    document = '''<!doctype html><html lang="tr"><head><meta charset="utf-8">
+<title>Kıyaslama Sonuçları</title><style>
 body{font:12pt "Times New Roman",serif;line-height:1.5;max-width:900px;margin:2em auto;color:#111}
 h1,h2{text-align:center;font-weight:normal} table{border-collapse:collapse;width:100%;margin:.5em 0}
 th,td{text-align:left;padding:.35em .55em;border:0}
@@ -83,7 +83,7 @@ img{display:block;width:100%;height:auto;margin:1em auto}
 .table-number,.figure-number{font-weight:bold;margin-bottom:0}.table-title,.figure-title{font-style:italic;margin-top:0}
 .note{font-size:10pt} section{page-break-inside:avoid;margin:2em 0 3em}
 @media print{body{max-width:none;margin:2.5cm}section{page-break-before:always}}
-</style></head><body><h1>Benchmark results</h1>''' + "\n".join(sections) + "</body></html>"
+</style></head><body><h1>Kıyaslama Sonuçları</h1>''' + "\n".join(sections) + "</body></html>"
     path.write_text(document, encoding="utf-8")
 
 
