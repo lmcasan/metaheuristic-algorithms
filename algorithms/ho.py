@@ -41,20 +41,8 @@ def HOSolver(
     ub = np.broadcast_to(np.asarray(ub, dtype=float), (dim,)).copy()
 
     rng = np.random.default_rng(seed)
-    evaluations = 0
-
-    def evaluate(position):
-        nonlocal evaluations
-        evaluations += 1
-        value = float(fn_obj(position))
-
-        if np.isnan(value):
-            raise ValueError("The objective function returned NaN")
-
-        return value
-
     pos = rng.uniform(lb, ub, size=(num_hippos, dim))
-    values = np.array([evaluate(hippo) for hippo in pos])
+    values = np.array([fn_obj(hippo) for hippo in pos], dtype=float)
 
     best_index = int(np.argmin(values))
     best_pos = pos[best_index].copy()
@@ -64,7 +52,7 @@ def HOSolver(
         nonlocal best_pos, best_value
 
         candidate = np.clip(candidate, lb, ub)
-        candidate_value = evaluate(candidate)
+        candidate_value = fn_obj(candidate)
 
         if candidate_value < values[index]:
             pos[index] = candidate
@@ -75,11 +63,7 @@ def HOSolver(
                 best_value = candidate_value
 
     if return_history:
-        position_history = [pos.copy()]
-        trajectory = [pos[0].copy()]
-        average_fitness = [float(np.mean(values))]
         convergence = [best_value]
-        evaluation_history = [evaluations]
 
     first_group_end = num_hippos // 2
     epsilon = np.finfo(float).eps
@@ -122,7 +106,7 @@ def HOSolver(
 
         for i in range(first_group_end, num_hippos):
             predator = rng.uniform(lb, ub, size=dim)
-            predator_value = evaluate(predator)
+            predator_value = fn_obj(predator)
 
             distance = np.abs(predator - pos[i])
             levy = _levy_vector(rng, dim)
@@ -173,25 +157,14 @@ def HOSolver(
             accept_candidate(i, candidate)
 
         if return_history:
-            position_history.append(pos.copy())
-            trajectory.append(pos[0].copy())
-            average_fitness.append(float(np.mean(values)))
             convergence.append(best_value)
-            evaluation_history.append(evaluations)
 
     result = {
         "best position": best_pos,
         "best value": best_value,
-        "evaluations": evaluations,
     }
 
     if return_history:
-        result.update({
-            "history": np.asarray(position_history),
-            "trajectory": np.asarray(trajectory),
-            "average_fitness": np.asarray(average_fitness),
-            "convergence": np.asarray(convergence),
-            "evaluation_history": np.asarray(evaluation_history),
-        })
+        result["convergence"] = np.asarray(convergence)
 
     return result

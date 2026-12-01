@@ -10,6 +10,8 @@ from algorithms.wo import WOSolver
 
 
 def run_algorithm(algorithm, benchmark, population, iterations, seed, collect_history=False):
+    if algorithm not in {"WO", "POS", "HO"}:
+        raise ValueError(f"Unknown algorithm: {algorithm}")
     
     evaluations = 0
     objective_rng = np.random.default_rng(seed)
@@ -23,7 +25,7 @@ def run_algorithm(algorithm, benchmark, population, iterations, seed, collect_hi
 
     parameters = dict(lb=benchmark["lb"], ub=benchmark["ub"], fn_obj=objective,
                       dim=benchmark["dim"], seed=seed)
-    
+
     start = time.perf_counter()
     if algorithm == "WO":
         result = WOSolver(**parameters, num_walruses=population, T=iterations,
@@ -34,11 +36,7 @@ def run_algorithm(algorithm, benchmark, population, iterations, seed, collect_hi
     else:
         result = HOSolver(**parameters, num_hippos=population, iterations=iterations,
                           return_history=collect_history)
-    
     elapsed = time.perf_counter() - start
-    reported = result.get("evaluations", evaluations)
-    if reported != evaluations:
-        raise RuntimeError(f"{algorithm} reports {reported} calls; counted {evaluations}")
     return result, elapsed, evaluations
 
 

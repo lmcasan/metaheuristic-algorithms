@@ -6,14 +6,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .functions import build_benchmarks
+from config import ALGORITHMS, DIMENSION, ITERATIONS, POPULATION, RUNS, SEED
 from utils.experiment import run_algorithm, save_csv
-
-
-ALGORITHMS = ("WO", "POS", "HO")
-DEFAULT_RUNS = 30
-DEFAULT_POPULATION = 30
-DEFAULT_ITERATIONS = 1000
-DEFAULT_SEED = 42
 
 
 def _unique_output_dir(base, seed):
@@ -27,12 +21,16 @@ def _save_convergence(benchmark, series, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     figure, axis = plt.subplots(figsize=(7.2, 4.5))
     x = np.arange(np.asarray(series[0][1]).shape[1])
+
+    # Değerler
     for algorithm, runs in series:
         values = np.asarray(runs)
         mean = np.mean(values, axis=0)
         sd = np.std(values, axis=0, ddof=1) if len(values) > 1 else np.zeros_like(mean)
         axis.plot(x, mean, label=algorithm, linewidth=1.5)
         axis.fill_between(x, mean - sd, mean + sd, alpha=0.14)
+
+    # Set grafik
     axis.set(title=f"Mean convergence: {benchmark['name']}",
              xlabel="Iteration", ylabel="Best objective value")
     axis.grid(True, alpha=0.25)
@@ -89,37 +87,41 @@ img{display:block;width:100%;height:auto;margin:1em auto}
     path.write_text(document, encoding="utf-8")
 
 
-def run_experiment(algorithms=ALGORITHMS, runs=DEFAULT_RUNS,
-                   population=DEFAULT_POPULATION, iterations=DEFAULT_ITERATIONS,
-                   seed=DEFAULT_SEED, output_dir="results"):
-    
+def run_experiment(algorithms=ALGORITHMS, runs=RUNS, population=POPULATION,
+                   iterations=ITERATIONS, seed=SEED, output_dir="results"):
     algorithms = tuple(algorithms)
 
-    benchmarks = build_benchmarks(dim=30)
+    benchmarks = build_benchmarks(dim=DIMENSION)
     output = _unique_output_dir(output_dir, seed)
-    all_runs, all_stats, curves, curves_for_report = [], [], {}, {}
+    all_runs, all_stats, stats_by_benchmark, curves_for_report = [], [], [], {}
 
+    # Her fonksiyon F1-F10 arasında 
     for benchmark_index, benchmark in enumerate(benchmarks):
         function_id = benchmark["name"].split()[0]
-        curves[benchmark["name"]] = {algorithm: [] for algorithm in algorithms}
+        curves = {algorithm: [] for algorithm in algorithms}
         stats_for_function = []
-        
+
+        # WO, HO, PSO
         for algorithm in algorithms:
             scores, runtimes, counts = [], [], []
+            
+            # 30 kez çalıştırılıp
             for run_index in range(runs):
                 run_seed = seed + benchmark_index * runs + run_index
 
-                # Run algorithm 
+                # Algorithmları çalıştırma 
                 result, elapsed, evaluations = run_algorithm(
                     algorithm, benchmark, population, iterations, run_seed, collect_history=True)
+                
+                # Sonuçları değerlendirme
+                if result["convergence"].shape != (iterations + 1,):
+                    raise RuntimeError(f"{algorithm} returned an invalid convergence history")
 
-                # Save data of run_algorithm
-                scores.append(float(result["best value"])) # Mejor valor que hubo en la corrida
-                runtimes.append(elapsed) # Tiempo 
-                counts.append(evaluations) 
-                curves[benchmark["name"]][algorithm].append(np.asarray(result["convergence"]))
-                
-                
+                # Sonuçları kaydetme
+                scores.append(float(result["best value"]))
+                runtimes.append(elapsed)
+                counts.append(evaluations)
+                curves[algorithm].append(result["convergence"])
                 all_runs.append({
                     "benchmark": benchmark["name"], "algorithm": algorithm,
                     "run": run_index + 1, "seed": run_seed,
@@ -141,20 +143,15 @@ def run_experiment(algorithms=ALGORITHMS, runs=DEFAULT_RUNS,
             all_stats.append(row)
 
         curve_path = Path("convergence") / f"{function_id}.png"
-        _save_convergence(benchmark, list(curves[benchmark["name"]].items()), output / curve_path)
+        _save_convergence(benchmark, list(curves.items()), output / curve_path)
         curves_for_report[benchmark["name"]] = curve_path.as_posix()
-        curves[benchmark["name"]] = {
-            name: np.asarray(values) for name, values in curves[benchmark["name"]].items()
-        }
-        # Keep report rows grouped by benchmark, in benchmark and algorithm order.
-        curves[benchmark["name"] + "_stats"] = stats_for_function
+        stats_by_benchmark.append(stats_for_function)
+        print(f"Completed {benchmark['name']}")
 
     save_csv(output / "run_results.csv", all_runs)
     save_csv(output / "statistics.csv", all_stats)
-    _write_apa_report(output / "report.html",
-                      [curves[b["name"] + "_stats"] for b in benchmarks],
+    _write_apa_report(output / "report.html", stats_by_benchmark,
                       curves_for_report, runs, population, iterations)
     print(f"Results and APA-style report: {output}")
     return {"run_results": all_runs, "statistics": all_stats,
-            "convergence": curves, "output_dir": output,
-            "report": output / "report.html"}
+            "output_dir": output, "report": output / "report.html"}

@@ -1,4 +1,5 @@
 import numpy as np
+from config import DIMENSION
 
 
 def _input(x, dim=None):
@@ -70,7 +71,7 @@ def F10(x):
 BENCHMARK_FUNCTIONS = {f"F{i}": globals()[f"F{i}"] for i in range(1, 11)}
 
 
-def build_benchmarks(dim=30, seed=None):
+def build_benchmarks(dim=DIMENSION):
     """Return the ten supplied functions with domains and dimensions."""
     specs = [
         ("F1", F1, -10, 10, dim, 0),

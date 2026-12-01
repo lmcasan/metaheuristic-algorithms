@@ -13,42 +13,33 @@ def WOSolver(
     seed=None,
     return_history=False,
 ):
+    # lb ve ub'nin tanımı
     lb = np.broadcast_to(np.asarray(lb, dtype=float), (dim,)).copy()
     ub = np.broadcast_to(np.asarray(ub, dtype=float), (dim,)).copy()
 
+    # Başlangıç popülasyonu
     rng = np.random.default_rng(seed)
-    evaluations = 0
-
-    def evaluate(position):
-        nonlocal evaluations
-        evaluations += 1
-        return float(fn_obj(position))
-
     pos = rng.uniform(lb, ub, size=(num_walruses, dim))
-    values = np.array([evaluate(walrus) for walrus in pos], dtype=float)
+    values = np.array([fn_obj(walrus) for walrus in pos], dtype=float)
 
-    # Keep the requested juvenile share and divide all remaining adults
-    # between male and female roles, including odd adult counts.
-    num_juveniles = max(1, int(round(0.1 * num_walruses)))
-    num_adults = num_walruses - num_juveniles
-    num_males = (num_adults + 1) // 2
-    num_females = num_adults - num_males
+    # Erkek, dişi ve yavru gruplarınıa ayır
+    num_juveniles = max(1, int(round(0.1 * num_walruses))) # 10%  
+    num_adults = num_walruses - num_juveniles  # 90%
+    num_males = (num_adults + 1) // 2 # 45%
+    num_females = num_adults - num_males # 45%
 
     role_order = rng.permutation(num_walruses)
     male_indices = role_order[:num_males]
     female_indices = role_order[num_males:num_adults]
     juvenile_indices = role_order[num_adults:]
 
+    # Xbest (id, x[id] = pos, F(pos) = value)
     best_index = np.argmin(values)
     best_pos = pos[best_index].copy()
     best_value = float(values[best_index])
 
     if return_history:
-        position_history = [pos.copy()]
-        trajectory = [pos[0].copy()]
-        average_fitness = [float(np.mean(values))]
         convergence = [best_value]
-        evaluation_history = [evaluations]
 
     for t in range(T):
         progress = t / T
@@ -66,13 +57,17 @@ def WOSolver(
         beta = 1.0 / (1.0 + np.exp(10.0 * (progress - 0.5)))
         new_pos = pos.copy()
 
-        if abs(danger_signal) >= 1.0:
+        if abs(danger_signal) >= 1.0: 
+            #Keşif aşaması
             for i in range(num_walruses):
                 Xn, Xm = rng.choice(num_walruses, size=2, replace=False)
                 migration_step = beta * (r3 ** 2) * (pos[Xn] - pos[Xm])
                 new_pos[i] = pos[i] + migration_step
 
-        elif safety_signal >= 0.5:
+        elif safety_signal >= 0.5: 
+            # Dinlenme davranışı
+
+            # Erkek bireylerin konumları
             male_positions = lb + _halton_sequence(
                 num_males,
                 dim,
@@ -80,6 +75,7 @@ def WOSolver(
             ) * (ub - lb)
             new_pos[male_indices] = male_positions
 
+            # Dişi bireylerin konumları
             female_positions = pos[female_indices]
             selected_males = pos[
                 rng.choice(male_indices, size=num_females, replace=True)
@@ -90,8 +86,10 @@ def WOSolver(
                 + (1.0 - alpha) * (best_pos - female_positions)
             )
 
+            # Yavru bireylerin konumları
             juvenile_positions = pos[juvenile_indices]
-            levy = _levy_flight(rng, size=(num_juveniles, dim))
+
+            levy = _levy_flight(rng, size=(num_juveniles, dim))        
             safety_position = best_pos + juvenile_positions * levy
             distress_factor = rng.uniform(
                 0.0,
@@ -103,12 +101,14 @@ def WOSolver(
             )
 
         elif abs(danger_signal) >= 0.5:
+            # Kaçış davranışı
             new_pos = (
                 pos * R
                 - np.abs(best_pos - pos) * (r4 ** 2)
             )
 
         else:
+            # Toplam davranışı
             a = beta * r5 - beta
             theta = rng.uniform(0.0, np.pi, size=(num_walruses, dim))
             second_idx = np.argsort(values)[1]
@@ -122,7 +122,7 @@ def WOSolver(
             new_pos = 0.5 * (X1 + X2)
 
         pos = np.clip(new_pos, lb, ub)
-        values = np.array([evaluate(walrus) for walrus in pos], dtype=float)
+        values = np.array([fn_obj(walrus) for walrus in pos], dtype=float)
 
         current_best = np.argmin(values)
         if values[current_best] < best_value:
@@ -130,23 +130,12 @@ def WOSolver(
             best_value = float(values[current_best])
 
         if return_history:
-            position_history.append(pos.copy())
-            trajectory.append(pos[0].copy())
-            average_fitness.append(float(np.mean(values)))
             convergence.append(best_value)
-            evaluation_history.append(evaluations)
 
     result = {
         "best position": best_pos,
         "best value": best_value,
-        "evaluations": evaluations,
     }
     if return_history:
-        result.update({
-            "history": np.asarray(position_history),
-            "trajectory": np.asarray(trajectory),
-            "average_fitness": np.asarray(average_fitness),
-            "convergence": np.asarray(convergence),
-            "evaluation_history": np.asarray(evaluation_history),
-        })
+        result["convergence"] = np.asarray(convergence)
     return result

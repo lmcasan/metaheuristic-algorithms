@@ -1,12 +1,13 @@
 from benchmarks.experiment import run_experiment
+from config import ALGORITHMS, ITERATIONS, POPULATION, RUNS, SEED
 
 
 def main(
-    algorithms=("WO", "POS", "HO"),
-    runs=30,
-    population=30,
-    iterations=1000,
-    seed=42,
+    algorithms=ALGORITHMS,
+    runs=RUNS,
+    population=POPULATION,
+    iterations=ITERATIONS,
+    seed=SEED,
     output_dir="results",
 ):
     return run_experiment(

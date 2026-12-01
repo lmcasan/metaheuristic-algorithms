@@ -31,7 +31,6 @@ def POSSolver(
     gbest_value = float(pbest_values[best_index])
     if return_history:
         convergence = [gbest_value]
-        average_fitness = [float(np.mean(pbest_values))]
 
     for iteration in range(iterations):
         r1 = rng.random((num_particles, dim))
@@ -58,13 +57,11 @@ def POSSolver(
             gbest_value = float(pbest_values[best_index])
         if return_history:
             convergence.append(gbest_value)
-            average_fitness.append(float(np.mean(pbest_values)))
 
     result = {
         "best position": gbest,
         "best value": gbest_value,
     }
     if return_history:
-        result.update({"convergence": np.asarray(convergence),
-                       "average_fitness": np.asarray(average_fitness)})
+        result["convergence"] = np.asarray(convergence)
     return result
