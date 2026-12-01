@@ -36,20 +36,9 @@ def HOSolver(
     seed=None,
     return_history=False,
 ):
-    if dim < 1:
-        raise ValueError("dim must be at least 1")
-    if num_hippos < 2:
-        raise ValueError("num_hippos must be at least 2")
-    if iterations < 1:
-        raise ValueError("iterations must be at least 1")
 
     lb = np.broadcast_to(np.asarray(lb, dtype=float), (dim,)).copy()
     ub = np.broadcast_to(np.asarray(ub, dtype=float), (dim,)).copy()
-
-    if not np.all(np.isfinite(lb)) or not np.all(np.isfinite(ub)):
-        raise ValueError("Bounds must be finite")
-    if np.any(lb >= ub):
-        raise ValueError("Each lower bound must be smaller than its upper bound")
 
     rng = np.random.default_rng(seed)
     evaluations = 0

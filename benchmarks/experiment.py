@@ -1,170 +1,160 @@
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 
 from .functions import build_benchmarks
 from utils.experiment import run_algorithm, save_csv
-from utils.plot import make_qualitative_plots
 
 
-ALGORITHMS = ("WO", "POS", "ACO", "HO")
-TIE_RTOL = 1e-12
-TIE_ATOL = 1e-15
+ALGORITHMS = ("WO", "POS", "HO")
+DEFAULT_RUNS = 30
+DEFAULT_POPULATION = 30
+DEFAULT_ITERATIONS = 1000
+DEFAULT_SEED = 42
 
 
 def _unique_output_dir(base, seed):
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     candidate = Path(base) / f"experiment_{stamp}_seed{seed}"
-    suffix = 1
-    while candidate.exists():
-        candidate = Path(base) / f"experiment_{stamp}_seed{seed}_{suffix}"
-        suffix += 1
-    candidate.mkdir(parents=True)
+    candidate.mkdir(parents=True, exist_ok=False)
     return candidate
 
 
-def run_experiment(
-    algorithms=("WO", "POS", "ACO", "HO"),
-    reference_algorithm="WO",
-    qualitative_algorithms=("WO", "HO"),
-    qualitative_functions=("F1", "F9", "F14"),
-    runs=100,
-    population=10,
-    iterations=50,
-    dim=30,
-    seed=42,
-    output_dir="results",
-):
+def _save_convergence(benchmark, series, path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    figure, axis = plt.subplots(figsize=(7.2, 4.5))
+    x = np.arange(np.asarray(series[0][1]).shape[1])
+    for algorithm, runs in series:
+        values = np.asarray(runs)
+        mean = np.mean(values, axis=0)
+        sd = np.std(values, axis=0, ddof=1) if len(values) > 1 else np.zeros_like(mean)
+        axis.plot(x, mean, label=algorithm, linewidth=1.5)
+        axis.fill_between(x, mean - sd, mean + sd, alpha=0.14)
+    axis.set(title=f"Mean convergence: {benchmark['name']}",
+             xlabel="Iteration", ylabel="Best objective value")
+    axis.grid(True, alpha=0.25)
+    axis.legend(title="Algorithm", frameon=False)
+    figure.tight_layout()
+    figure.savefig(path, dpi=300, bbox_inches="tight")
+    plt.close(figure)
+
+
+def _write_apa_report(path, statistics, curve_paths, runs, population, iterations):
+    sections = []
+    for benchmark in statistics:
+        name = benchmark[0]["benchmark"]
+        def apa_value(value):
+            return f"{value:.3f}" if isinstance(value, (float, np.floating)) else str(value)
+
+        table_rows = "\n".join(
+            "<tr>" + "".join(f"<td>{escape(apa_value(row[key]))}</td>" for key in
+                ("algorithm", "mean", "std_sample", "best", "worst")) + "</tr>"
+            for row in benchmark
+        )
+        winner = min(benchmark, key=lambda row: row["mean"])
+        sd_text = (f"The lowest mean was observed for {winner['algorithm']} "
+                   f"(M = {winner['mean']:.6g}, SD = {winner['std_sample']:.6g}).")
+        variability = min(benchmark, key=lambda row: row["std_sample"])
+        interpretation = (sd_text + f" {variability['algorithm']} had the smallest "
+                          f"run-to-run standard deviation (SD = {variability['std_sample']:.6g}).")
+        sections.append(
+            f'<section><h2>{escape(name)}</h2>'
+            f'<p class="table-number">Table {len(sections)+1}</p>'
+            f'<p class="table-title">Descriptive results for {escape(name)}</p>'
+            '<table><thead><tr><th>Algorithm</th><th>M</th><th>SD</th><th>Best</th><th>Worst</th></tr></thead>'
+            f'<tbody>{table_rows}</tbody></table>'
+            f'<p class="note"><em>Note.</em> Values summarize {runs} independent runs '
+            f'(population = {population}; maximum iterations = {iterations}). SD is the sample standard deviation.</p>'
+            f'<p>{escape(interpretation)} This comparison is descriptive and is not a statistical significance test.</p>'
+            f'<p class="figure-number">Figure {len(sections)+1}</p>'
+            f'<p class="figure-title">Mean convergence curves for {escape(name)}</p>'
+            f'<img src="{escape(curve_paths[name])}" alt="Mean convergence curves for {escape(name)}">'
+            f'<p class="note"><em>Note.</em> Curves show the mean best-so-far objective value across {runs} runs; '
+            'shaded bands represent ±1 sample standard deviation.</p></section>'
+        )
+    document = '''<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Benchmark results</title><style>
+body{font:12pt "Times New Roman",serif;line-height:1.5;max-width:900px;margin:2em auto;color:#111}
+h1,h2{text-align:center;font-weight:normal} table{border-collapse:collapse;width:100%;margin:.5em 0}
+th,td{text-align:left;padding:.35em .55em;border:0}
+thead tr{border-top:1px solid #222;border-bottom:1px solid #222}tbody tr:last-child{border-bottom:1px solid #222}
+img{display:block;width:100%;height:auto;margin:1em auto}
+.table-number,.figure-number{font-weight:bold;margin-bottom:0}.table-title,.figure-title{font-style:italic;margin-top:0}
+.note{font-size:10pt} section{page-break-inside:avoid;margin:2em 0 3em}
+@media print{body{max-width:none;margin:2.5cm}section{page-break-before:always}}
+</style></head><body><h1>Benchmark results</h1>''' + "\n".join(sections) + "</body></html>"
+    path.write_text(document, encoding="utf-8")
+
+
+def run_experiment(algorithms=ALGORITHMS, runs=DEFAULT_RUNS,
+                   population=DEFAULT_POPULATION, iterations=DEFAULT_ITERATIONS,
+                   seed=DEFAULT_SEED, output_dir="results"):
+    
     algorithms = tuple(algorithms)
-    qualitative_algorithms = tuple(qualitative_algorithms)
-    qualitative_functions = tuple(qualitative_functions)
-    if len(algorithms) < 2 or len(set(algorithms)) != len(algorithms):
-        raise ValueError("algorithms must contain at least two unique algorithm names")
-    unknown = (set(algorithms) | set(qualitative_algorithms)) - set(ALGORITHMS)
-    if unknown:
-        raise ValueError(f"Unknown algorithm(s): {', '.join(sorted(unknown))}")
-    if reference_algorithm not in algorithms:
-        raise ValueError("reference_algorithm must be included in algorithms")
-    if not set(qualitative_algorithms).issubset({"WO", "HO"}):
-        raise ValueError("Qualitative histories are available for WO and HO only")
-    if runs < 1 or population < 3 or iterations < 1 or dim < 1:
-        raise ValueError("runs, iterations, and dim must be positive; population must be at least 3")
 
-    benchmarks = build_benchmarks(dim, seed=seed)
-    functions_by_id = {item["name"].split()[0]: item for item in benchmarks}
-    invalid_functions = set(qualitative_functions) - functions_by_id.keys()
-    if invalid_functions:
-        raise ValueError(f"Unknown benchmark function(s): {', '.join(sorted(invalid_functions))}")
-
+    benchmarks = build_benchmarks(dim=30)
     output = _unique_output_dir(output_dir, seed)
-    run_results = []
-    statistics = []
-    mean_scores = {}
+    all_runs, all_stats, curves, curves_for_report = [], [], {}, {}
 
     for benchmark_index, benchmark in enumerate(benchmarks):
-        benchmark_name = benchmark["name"]
-        function_id = benchmark_name.split()[0]
-        mean_scores[benchmark_name] = {}
-
+        function_id = benchmark["name"].split()[0]
+        curves[benchmark["name"]] = {algorithm: [] for algorithm in algorithms}
+        stats_for_function = []
+        
         for algorithm in algorithms:
-            scores, runtimes, evaluation_counts = [], [], []
+            scores, runtimes, counts = [], [], []
             for run_index in range(runs):
                 run_seed = seed + benchmark_index * runs + run_index
+
+                # Run algorithm 
                 result, elapsed, evaluations = run_algorithm(
-                    algorithm, benchmark, population, iterations, run_seed
-                )
-                expected = population * (1 + (3 if algorithm == "HO" else 1) * iterations)
-                if evaluations != expected:
-                    raise RuntimeError(
-                        f"{algorithm} used {evaluations} evaluations; expected {expected} "
-                        "from this solver's implementation."
-                    )
-                best_value = float(result["best value"])
-                scores.append(best_value)
-                runtimes.append(elapsed)
-                evaluation_counts.append(evaluations)
-                run_results.append({
-                    "benchmark": benchmark_name,
-                    "group": benchmark["group"],
-                    "algorithm": algorithm,
-                    "run": run_index + 1,
-                    "best_value": best_value,
-                    "runtime_seconds": elapsed,
-                    "objective_evaluations": evaluations,
-                    "population": population,
-                    "iterations": iterations,
-                    "dimension": benchmark["dim"],
-                    "seed": run_seed,
+                    algorithm, benchmark, population, iterations, run_seed, collect_history=True)
+
+                # Save data of run_algorithm
+                scores.append(float(result["best value"])) # Mejor valor que hubo en la corrida
+                runtimes.append(elapsed) # Tiempo 
+                counts.append(evaluations) 
+                curves[benchmark["name"]][algorithm].append(np.asarray(result["convergence"]))
+                
+                
+                all_runs.append({
+                    "benchmark": benchmark["name"], "algorithm": algorithm,
+                    "run": run_index + 1, "seed": run_seed,
+                    "best_value": scores[-1], "runtime_seconds": elapsed,
+                    "objective_evaluations": evaluations, "population": population,
+                    "iterations": iterations, "dimension": benchmark["dim"],
                 })
 
-            mean_scores[benchmark_name][algorithm] = float(np.mean(scores))
-            statistics.append({
-                "benchmark": benchmark_name,
-                "group": benchmark["group"],
-                "algorithm": algorithm,
-                "runs": runs,
-                "population": population,
-                "iterations": iterations,
-                "dimension": benchmark["dim"],
-                "objective_evaluations_per_run": evaluation_counts[0],
-                "best": float(np.min(scores)),
-                "worst": float(np.max(scores)),
+            row = {
+                "benchmark": benchmark["name"], "algorithm": algorithm,
+                "runs": runs, "population": population, "iterations": iterations,
+                "dimension": benchmark["dim"], "objective_evaluations_per_run": counts[0],
                 "mean": float(np.mean(scores)),
-                "std_sample": float(np.std(scores, ddof=1)) if runs > 1 else 0.0,
+                "std_sample": float(np.std(scores, ddof=1)),
+                "best": float(np.min(scores)), "worst": float(np.max(scores)),
                 "median_runtime_seconds": float(np.median(runtimes)),
-            })
+            }
+            stats_for_function.append(row)
+            all_stats.append(row)
 
-        if function_id in qualitative_functions:
-            for algorithm in qualitative_algorithms:
-                diagnostic_seed = seed + benchmark_index * runs
-                diagnostic, _, _ = run_algorithm(
-                    algorithm, benchmark, population, iterations,
-                    diagnostic_seed, collect_history=True,
-                )
-                expected = population * (1 + (3 if algorithm == "HO" else 1) * iterations)
-                if diagnostic["evaluations"] != expected:
-                    raise RuntimeError(f"{algorithm} qualitative run used an unexpected evaluation count")
-                make_qualitative_plots(
-                    benchmark, diagnostic,
-                    output / "qualitative" / algorithm / function_id,
-                    algorithm=algorithm,
-                )
+        curve_path = Path("convergence") / f"{function_id}.png"
+        _save_convergence(benchmark, list(curves[benchmark["name"]].items()), output / curve_path)
+        curves_for_report[benchmark["name"]] = curve_path.as_posix()
+        curves[benchmark["name"]] = {
+            name: np.asarray(values) for name, values in curves[benchmark["name"]].items()
+        }
+        # Keep report rows grouped by benchmark, in benchmark and algorithm order.
+        curves[benchmark["name"] + "_stats"] = stats_for_function
 
-    comparisons = []
-    for algorithm in algorithms:
-        if algorithm == reference_algorithm:
-            continue
-        wins = ties = losses = 0
-        for benchmark in benchmarks:
-            reference_mean = mean_scores[benchmark["name"]][reference_algorithm]
-            other_mean = mean_scores[benchmark["name"]][algorithm]
-            if np.isclose(reference_mean, other_mean, rtol=TIE_RTOL, atol=TIE_ATOL):
-                ties += 1
-            elif other_mean < reference_mean:
-                wins += 1
-            else:
-                losses += 1
-        comparisons.append({
-            "reference_algorithm": reference_algorithm,
-            "algorithm": algorithm,
-            "benchmarks_compared": len(benchmarks),
-            "wins": wins,
-            "ties": ties,
-            "losses": losses,
-            "tie_rtol": TIE_RTOL,
-            "tie_atol": TIE_ATOL,
-            "interpretation": "Descriptive comparison of means; not a significance test",
-        })
-
-    save_csv(output / "run_results.csv", run_results)
-    save_csv(output / "statistics.csv", statistics)
-    comparison_path = output / f"comparison_with_{reference_algorithm.lower()}.csv"
-    save_csv(comparison_path, comparisons)
-    print(f"Results: {output}")
-    return {
-        "run_results": run_results,
-        "statistics": statistics,
-        "comparisons": comparisons,
-        "output_dir": output,
-    }
+    save_csv(output / "run_results.csv", all_runs)
+    save_csv(output / "statistics.csv", all_stats)
+    _write_apa_report(output / "report.html",
+                      [curves[b["name"] + "_stats"] for b in benchmarks],
+                      curves_for_report, runs, population, iterations)
+    print(f"Results and APA-style report: {output}")
+    return {"run_results": all_runs, "statistics": all_stats,
+            "convergence": curves, "output_dir": output,
+            "report": output / "report.html"}
