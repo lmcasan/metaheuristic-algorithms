@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from .functions import build_benchmarks
-from config import ALGORITHMS, DIMENSION, ITERATIONS, POPULATION, RUNS, SEED
+from config import ALGORITHMS, ITERATIONS, POPULATION, RUNS, SEED
 from utils.experiment import run_algorithm, save_csv
 
 
@@ -62,9 +62,8 @@ def _validate_series(series):
             raise ValueError("Tüm algoritmalar aynı sayıda iterasyon noktası içermelidir.")
         normalized[name] = values
 
-    missing = [name for name in ALGORITHM_ORDER if name not in normalized]
-    if missing:
-        raise ValueError(f"Eksik algoritmalar: {', '.join(missing)}")
+    if not normalized:
+        raise ValueError("En az bir algoritmanın yakınsama eğrisi verilmelidir.")
     return normalized
 
 
@@ -140,7 +139,8 @@ def _save_convergence(
         }
 
     # Aynı başlangıç popülasyonunun kullanılması beklenir; fark varsa görünür kıl.
-    initial_values = np.array([statistics[a]["mean"][0] for a in ALGORITHM_ORDER])
+    plot_order = [algorithm for algorithm in ALGORITHM_ORDER if algorithm in statistics]
+    initial_values = np.array([statistics[a]["mean"][0] for a in plot_order])
     if not np.allclose(initial_values, initial_values[0], rtol=1e-10, atol=1e-12):
         print(
             f"UYARI {function_id}: algoritmaların başlangıç ortalamaları aynı değil: "
@@ -156,7 +156,7 @@ def _save_convergence(
     )
 
     fig, ax = plt.subplots(figsize=(9.2, 5.8))
-    for algorithm in ALGORITHM_ORDER:
+    for algorithm in plot_order:
         item = statistics[algorithm]
         color = COLORS[algorithm]
 
@@ -251,7 +251,7 @@ def _save_convergence(
             "Iterasyon\tAlgoritma\tOrtalama\tStandart_sapma\tAlt_sinir\t"
             "Ust_sinir\tTekrar_sayisi\n"
         )
-        for algorithm in ALGORITHM_ORDER:
+        for algorithm in plot_order:
             item = statistics[algorithm]
             for iteration in range(n_iterations):
                 handle.write(
@@ -390,7 +390,7 @@ def run_experiment(
         raise ValueError("iterations debe ser >= 1.")
 
     algorithms = tuple(algorithms)
-    benchmarks = build_benchmarks(dim=DIMENSION)
+    benchmarks = build_benchmarks()
     output = _unique_output_dir(output_dir, seed)
     all_runs, all_stats, stats_by_benchmark, curves_for_report = [], [], [], {}
 
@@ -399,9 +399,11 @@ def run_experiment(
         curves = {algorithm: [] for algorithm in algorithms}
         stats_for_function = []
 
+        # Her algoritmada
         for algorithm in algorithms:
             scores, runtimes, counts = [], [], []
 
+            # 30 kez çalıtırıp
             for run_index in range(runs):
                 run_seed = seed + benchmark_index * runs + run_index
                 result, elapsed, evaluations = run_algorithm(
@@ -421,10 +423,6 @@ def run_experiment(
                     )
 
                 best_value = float(result["best value"])
-
-                # CORRECCIÓN: la tabla usa "best value" y el gráfico usa la
-                # curva; deben coincidir, y la curva debe ser el mejor valor
-                # acumulado (no creciente), como afirma la nota del reporte.
                 scale = max(1.0, float(np.max(np.abs(convergence))))
                 if not np.isclose(convergence[-1], best_value, rtol=1e-9, atol=1e-12 * scale):
                     print(
