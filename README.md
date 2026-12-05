@@ -1,36 +1,39 @@
-# Metaheuristic Algorithm Comparison
+# Swarm algorithm benchmark study
 
-This project compares WO, POS, ACO, and HO on 23 benchmark functions.
+The project evaluates the Walrus Optimizer (WO), Particle Swarm Optimization (POS), and Hippopotamus Optimization (HO) on the ten benchmark functions provided in `benchmarks/functions.py`. Every function is a minimization problem.
 
-## Installation and usage
+## Study protocol
+
+- 30 independent runs for each algorithm and benchmark function.
+- Population size: 30.
+- Maximum iterations: 1,000.
+- F1–F7 use 10 dimensions; F8–F10 use 2 dimensions, as specified in the benchmark table.
+- F4's additive random noise is seeded per run; algorithms receive the same run seed for each benchmark.
+- Convergence figures show the mean best-so-far objective value over all 30 runs, without shaded deviation bands.
+
+The default algorithm set includes WO and HO, with POS as the particle-swarm comparison. At least two algorithms must be selected. The protocol parameters are fixed to the requested values.
+
+## Run
 
 ```bash
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-The experiment settings are defined in `main.py`. For example, to compare WO with POS and ACO using WO as the reference:
+The run writes a uniquely named directory below `results/` containing:
+
+- `run_results.csv`: one row per run, algorithm, and benchmark.
+- `statistics.csv`: mean, sample standard deviation, best, and worst results, plus execution metadata.
+- `report.html`: printable report with APA-style tables, convergence figures, and concise interpretations.
+- `convergence/F1.png` through `convergence/F10.png`: mean convergence curves for all selected algorithms.
+
+To select a subset while keeping the protocol unchanged:
 
 ```python
-main(algorithms=("WO", "POS", "ACO"), reference_algorithm="WO")
+from main import main
+main(algorithms=("WO", "POS"))
 ```
 
-To use HO as the reference without changing other modules:
+## Algorithms
 
-```python
-main(algorithms=("HO", "POS", "ACO"), reference_algorithm="HO")
-```
-
-By default, all four algorithms run, WO is the reference, and WO/HO generate qualitative plots for F1, F9, and F14. Quantitative runs use the same population, iteration count, and seed scheme. Their objective evaluation counts can differ; the project counts actual objective function calls. Mean comparisons are descriptive, use a tie tolerance of `rtol=1e-12` and `atol=1e-15`, and are not statistical significance tests. Means from different benchmark functions are not combined into a global ranking.
-
-Each execution creates a unique folder under `results/` to avoid overwriting earlier results. It contains `run_results.csv`, `statistics.csv`, `comparison_with_<reference>.csv`, and plots under `qualitative/<algorithm>/<function>/`.
-
-## HO and Lévy steps
-
-The HO implementation follows the three phases and fitness-based decisions described by Amiri et al., *Scientific Reports* (2024), DOI: [10.1038/s41598-024-54910-3](https://doi.org/10.1038/s41598-024-54910-3). Each phase candidate is evaluated and replaces its hippopotamus only if its fitness improves. Predators are evaluated as well. The current implementation makes `population * (1 + 3 * iterations)` objective calls: initial population, two proposals for the first half, a candidate and predator for the second half, and one escape proposal per individual. The paper's complexity analysis estimates the defense phase at `N/2` operations per iteration; this implementation evaluates a separate predator for each individual in the second half, raising that component to `N`. This difference is retained and reported as the actual evaluation budget of this implementation.
-
-HO's Lévy equation uses uniform `w` and `v` samples in [0, 1], beta 1.5, and a factor of 0.05; this is implemented in `_levy_vector`. It is not replaced with normal samples. WO uses a different Mantegna variant with normal samples in `_levy_flight`; the distributions are not interchangeable. The paper links the official MATLAB source code on MATLAB Central, but that file is not included in this project and could not be compared line by line. Therefore, this project does not claim an exact reproduction of the official implementation.
-
-The plots record the initial population and the accepted population at the end of each iteration; they do not show rejected intermediate proposals. For dimensions greater than two, position plots project onto the first two coordinates. In one dimension, they plot the single coordinate with y = 0.
-
-F7 uses the quartic function with additive uniform noise already defined in the project. Its noise generator is now initialized with the experiment seed, so repeating the full experiment with the same seed reproduces the sequence. The benchmark functions and their fixed dimensions are unchanged.
+`POS` is the project's Particle Swarm Optimization implementation. WO and HO retain their own solver implementations and random seeds. Objective evaluation counts are recorded because HO evaluates a different number of candidates than WO and POS.
